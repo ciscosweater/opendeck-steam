@@ -13,8 +13,13 @@ use openaction::{
 };
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
-use simplelog::{ColorChoice, Config, LevelFilter, TermLogger, TerminalMode};
+use simplelog::{
+    ColorChoice, CombinedLogger, Config, LevelFilter, SharedLogger, TermLogger, TerminalMode,
+    WriteLogger,
+};
 use std::collections::HashMap;
+use std::fs::{self, OpenOptions};
+use std::path::PathBuf;
 use std::sync::OnceLock;
 use tokio::sync::RwLock;
 use tokio::time::{Duration, sleep};
@@ -253,12 +258,7 @@ impl SteamGameActionSettings {
 
 #[tokio::main]
 async fn main() -> OpenActionResult<()> {
-    if let Err(error) = TermLogger::init(
-        LevelFilter::Info,
-        Config::default(),
-        TerminalMode::Stdout,
-        ColorChoice::Never,
-    ) {
+    if let Err(error) = init_logger() {
         eprintln!("Logger initialization failed: {}", error);
     }
 
@@ -268,6 +268,44 @@ async fn main() -> OpenActionResult<()> {
     tokio::spawn(async { monitor_loop().await });
 
     run(std::env::args().collect()).await
+}
+
+fn init_logger() -> Result<()> {
+    let mut loggers: Vec<Box<dyn SharedLogger>> = vec![TermLogger::new(
+        LevelFilter::Info,
+        Config::default(),
+        TerminalMode::Stdout,
+        ColorChoice::Never,
+    )];
+
+    match plugin_log_path() {
+        Ok(log_path) => {
+            if let Some(parent) = log_path.parent() {
+                fs::create_dir_all(parent)?;
+            }
+            let file = OpenOptions::new()
+                .create(true)
+                .append(true)
+                .open(&log_path)?;
+            loggers.push(WriteLogger::new(LevelFilter::Info, Config::default(), file));
+        }
+        Err(error) => eprintln!("Plugin log path resolution failed: {}", error),
+    }
+
+    CombinedLogger::init(loggers)?;
+    Ok(())
+}
+
+fn plugin_log_path() -> Result<PathBuf> {
+    let data_home = std::env::var_os("XDG_DATA_HOME")
+        .map(PathBuf::from)
+        .or_else(|| std::env::var_os("HOME").map(|home| PathBuf::from(home).join(".local/share")))
+        .ok_or_else(|| anyhow::anyhow!("Neither XDG_DATA_HOME nor HOME is set"))?;
+    Ok(data_home
+        .join("opendeck")
+        .join("logs")
+        .join("plugins")
+        .join("dev.gustavof.oasteam.sdPlugin.log"))
 }
 
 async fn remember_instance(instance: &Instance, settings: &HashMap<String, String>) {
@@ -396,14 +434,32 @@ async fn update_button(
         });
 
     let global = global_settings_store().read().await.clone();
-    let resolved = resolve_artwork(
+    let artwork_mode = ArtworkMode::parse(Some(&settings.artwork_mode));
+    log::info!(
+        "Updating button {} for app {} with artwork mode {:?}",
+        instance.instance_id,
+        settings.app_id,
+        artwork_mode
+    );
+    let resolved = match resolve_artwork(
         &game,
         &catalog.paths,
-        ArtworkMode::parse(Some(&settings.artwork_mode)),
+        artwork_mode,
         Some(global.sgdb_api_key.as_str()),
     )
     .await
-    .ok();
+    {
+        Ok(resolved) => Some(resolved),
+        Err(error) => {
+            log::warn!(
+                "Artwork resolution failed for app {} on instance {}: {}",
+                settings.app_id,
+                instance.instance_id,
+                error
+            );
+            None
+        }
+    };
 
     let preview_image = resolved
         .as_ref()
@@ -416,6 +472,19 @@ async fn update_button(
             .and_then(|art| art.action_image)
             .unwrap_or_else(|| "actions/steam-game".to_string())
     };
+    if artwork.starts_with("data:image/") {
+        log::info!(
+            "Using resolved artwork for app {} on instance {}",
+            settings.app_id,
+            instance.instance_id
+        );
+    } else {
+        log::info!(
+            "Falling back to bundled artwork for app {} on instance {}",
+            settings.app_id,
+            instance.instance_id
+        );
+    }
 
     instance.set_image(Some(artwork), None).await?;
     instance

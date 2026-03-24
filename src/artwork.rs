@@ -37,6 +37,11 @@ pub async fn resolve_artwork(
     sgdb_api_key: Option<&str>,
 ) -> Result<ResolvedArtwork> {
     let generated_dir = ensure_generated_dir()?;
+    log::info!(
+        "Resolving artwork for app {} with mode {:?}",
+        game.app_id,
+        mode
+    );
 
     let resolved = match mode {
         ArtworkMode::SgdbOnly => {
@@ -107,6 +112,11 @@ fn cache_local_grid_asset(
 
     for candidate in candidates {
         if candidate.exists() {
+            log::info!(
+                "Using local Steam grid asset for app {} from {}",
+                game.app_id,
+                candidate.display()
+            );
             let extension = candidate
                 .extension()
                 .and_then(|value| value.to_str())
@@ -121,9 +131,10 @@ fn cache_local_grid_asset(
                     )
                 })?;
             }
+            let image_data = file_to_data_url(&target)?;
             return Ok(Some(ResolvedArtwork {
-                action_image: Some(relative_action_path(&target)),
-                preview_image: Some(file_to_data_url(&target)?),
+                action_image: Some(image_data.clone()),
+                preview_image: Some(image_data),
             }));
         }
     }
@@ -138,10 +149,16 @@ fn cache_local_grid_asset(
         .find(|path| path.exists());
 
     if let Some(hero) = hero {
+        log::info!(
+            "Composing hero/logo Steam grid artwork for app {} from {}",
+            game.app_id,
+            hero.display()
+        );
         let composed = compose_hero_logo_asset(game, generated_dir, &hero, logo.as_deref())?;
+        let image_data = file_to_data_url(&composed)?;
         return Ok(Some(ResolvedArtwork {
-            action_image: Some(file_to_data_url(&composed)?),
-            preview_image: Some(file_to_data_url(&composed)?),
+            action_image: Some(image_data.clone()),
+            preview_image: Some(image_data),
         }));
     }
 
@@ -172,16 +189,28 @@ async fn fetch_and_cache_steam_art(
     for (url, extension) in candidates {
         let target = generated_dir.join(format!("steam_remote_{}.{}", game.app_id, extension));
         if target.exists() {
+            log::info!(
+                "Using cached Steam CDN artwork for app {} from {}",
+                game.app_id,
+                target.display()
+            );
+            let image_data = file_to_data_url(&target)?;
             return Ok(Some(ResolvedArtwork {
-                action_image: Some(relative_action_path(&target)),
-                preview_image: Some(file_to_data_url(&target)?),
+                action_image: Some(image_data.clone()),
+                preview_image: Some(image_data),
             }));
         }
 
         if download_to_file(&url, &target).await? {
+            log::info!(
+                "Downloaded Steam CDN artwork for app {} from {}",
+                game.app_id,
+                url
+            );
+            let image_data = file_to_data_url(&target)?;
             return Ok(Some(ResolvedArtwork {
-                action_image: Some(relative_action_path(&target)),
-                preview_image: Some(file_to_data_url(&target)?),
+                action_image: Some(image_data.clone()),
+                preview_image: Some(image_data),
             }));
         }
     }
@@ -204,9 +233,15 @@ async fn fetch_and_cache_sgdb_art(
 
     let target = generated_dir.join(format!("sgdb_{}.png", game.app_id));
     if target.exists() {
+        log::info!(
+            "Using cached SteamGridDB artwork for app {} from {}",
+            game.app_id,
+            target.display()
+        );
+        let image_data = file_to_data_url(&target)?;
         return Ok(Some(ResolvedArtwork {
-            action_image: Some(relative_action_path(&target)),
-            preview_image: Some(file_to_data_url(&target)?),
+            action_image: Some(image_data.clone()),
+            preview_image: Some(image_data),
         }));
     }
 
@@ -257,9 +292,15 @@ async fn fetch_and_cache_sgdb_art(
     };
 
     if download_to_file(image_url, &target).await? {
+        log::info!(
+            "Downloaded SteamGridDB artwork for app {} from {}",
+            game.app_id,
+            image_url
+        );
+        let image_data = file_to_data_url(&target)?;
         return Ok(Some(ResolvedArtwork {
-            action_image: Some(relative_action_path(&target)),
-            preview_image: Some(file_to_data_url(&target)?),
+            action_image: Some(image_data.clone()),
+            preview_image: Some(image_data),
         }));
     }
 
@@ -283,17 +324,6 @@ async fn download_to_file(url: &str, target: &Path) -> Result<bool> {
     fs::write(target, &bytes)
         .with_context(|| format!("Failed to write downloaded artwork to {}", target.display()))?;
     Ok(true)
-}
-
-fn relative_action_path(path: &Path) -> String {
-    let file_name = path
-        .file_name()
-        .and_then(|value| value.to_str())
-        .unwrap_or_default();
-    format!(
-        "actions/generated/{}",
-        file_name.trim_end_matches(".png").trim_end_matches(".jpg")
-    )
 }
 
 fn file_to_data_url(path: &Path) -> Result<String> {
@@ -366,4 +396,46 @@ pub fn running_overlay_data_url(preview_image: &str) -> String {
         "data:image/svg+xml;base64,{}",
         general_purpose::STANDARD.encode(svg.as_bytes())
     )
+}
+
+#[cfg(test)]
+mod tests {
+    use super::file_to_data_url;
+    use std::fs;
+    use std::time::{SystemTime, UNIX_EPOCH};
+
+    fn temp_file_path(extension: &str) -> std::path::PathBuf {
+        let suffix = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .expect("clock before unix epoch")
+            .as_nanos();
+        std::env::temp_dir().join(format!("oasteam_artwork_test_{suffix}.{extension}"))
+    }
+
+    #[test]
+    fn file_to_data_url_uses_png_mime() {
+        let path = temp_file_path("png");
+        fs::write(&path, b"png-bytes").expect("write png fixture");
+        let data_url = file_to_data_url(&path).expect("png data url");
+        assert!(data_url.starts_with("data:image/png;base64,"));
+        let _ = fs::remove_file(path);
+    }
+
+    #[test]
+    fn file_to_data_url_uses_jpeg_mime() {
+        let path = temp_file_path("jpg");
+        fs::write(&path, b"jpeg-bytes").expect("write jpg fixture");
+        let data_url = file_to_data_url(&path).expect("jpg data url");
+        assert!(data_url.starts_with("data:image/jpeg;base64,"));
+        let _ = fs::remove_file(path);
+    }
+
+    #[test]
+    fn file_to_data_url_uses_svg_mime() {
+        let path = temp_file_path("svg");
+        fs::write(&path, b"<svg/>").expect("write svg fixture");
+        let data_url = file_to_data_url(&path).expect("svg data url");
+        assert!(data_url.starts_with("data:image/svg+xml;base64,"));
+        let _ = fs::remove_file(path);
+    }
 }
