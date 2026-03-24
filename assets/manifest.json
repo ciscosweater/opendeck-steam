@@ -1,0 +1,28 @@
+{
+  "Name": "Steam Linux",
+  "Author": "gustavof",
+  "Version": "0.1.0",
+  "Category": "Games",
+  "Icon": "actions/plugin",
+  "OS": [{ "Platform": "linux" }],
+  "CodePaths": {
+    "x86_64-unknown-linux-gnu": "oasteam-x86_64-unknown-linux-gnu",
+    "aarch64-unknown-linux-gnu": "oasteam-aarch64-unknown-linux-gnu"
+  },
+  "CodePathLin": "oasteam-x86_64-unknown-linux-gnu",
+  "Actions": [
+    {
+      "UUID": "dev.gustavof.oasteam.game",
+      "Name": "Steam Game",
+      "Icon": "actions/steam-game",
+      "Tooltip": "Launch and track a Steam game installed on Linux",
+      "Controllers": ["Keypad"],
+      "PropertyInspectorPath": "pi/steam-game.html",
+      "DisableAutomaticStates": true,
+      "States": [
+        { "Image": "actions/steam-game", "TitleAlignment": "bottom" },
+        { "Image": "actions/steam-game-running", "TitleAlignment": "bottom" }
+      ]
+    }
+  ]
+}
