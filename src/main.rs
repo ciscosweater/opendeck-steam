@@ -210,7 +210,7 @@ impl SteamGameActionSettings {
             title_mode: settings
                 .get("title_mode")
                 .cloned()
-                .unwrap_or_else(|| "game_name".to_string()),
+                .unwrap_or_else(|| "hidden".to_string()),
             custom_title: settings.get("custom_title").cloned().unwrap_or_default(),
             artwork_mode: settings
                 .get("artwork_mode")

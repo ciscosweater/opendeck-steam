@@ -1,16 +1,17 @@
 (function () {
-  let websocket;
-  let uuid = "";
-  let actionInfo = {};
-  let currentSettings = {
+  const defaultSettings = {
     app_id: "",
     name: "",
     library_path: "",
     install_dir: "",
-    title_mode: "game_name",
+    title_mode: "hidden",
     custom_title: "",
     artwork_mode: "auto",
   };
+  let websocket;
+  let uuid = "";
+  let actionInfo = {};
+  let currentSettings = { ...defaultSettings };
   let currentGlobalSettings = {
     steam_root_override: "",
     steam_user_id_override: "",
@@ -46,9 +47,9 @@
     send("sendToPlugin", payload);
   }
 
-  function setSettings(partial) {
+  function persistSettings(partial) {
     currentSettings = { ...currentSettings, ...partial };
-    send("setSettings", currentSettings);
+    sendToPlugin(partial);
   }
 
   function getGlobalSettings() {
@@ -93,6 +94,7 @@
     }
 
     filtered.forEach((game) => {
+      const meta = game.install_dir && game.install_dir !== game.name ? escapeHtml(game.install_dir) : "";
       const item = document.createElement("button");
       item.type = "button";
       item.className = `button game${currentSettings.app_id === game.app_id ? " active" : ""}`;
@@ -101,7 +103,7 @@
           <span class="game-title">${escapeHtml(game.name)}</span>
           <span class="game-id">${escapeHtml(game.app_id)}</span>
         </div>
-        <div class="game-meta">${escapeHtml(game.install_dir || "")}</div>
+        ${meta ? `<div class="game-meta">${meta}</div>` : ""}
       `;
       item.addEventListener("click", () => {
         currentSettings = {
@@ -111,7 +113,12 @@
           library_path: game.library_path,
           install_dir: game.install_dir,
         };
-        setSettings(currentSettings);
+        persistSettings({
+          app_id: game.app_id,
+          name: game.name,
+          library_path: game.library_path,
+          install_dir: game.install_dir,
+        });
         renderForm();
         renderGames();
       });
@@ -120,7 +127,7 @@
   }
 
   function renderForm() {
-    titleModeEl.value = currentSettings.title_mode || "game_name";
+    titleModeEl.value = currentSettings.title_mode || "hidden";
     customTitleEl.value = currentSettings.custom_title || "";
     artworkModeEl.value = currentSettings.artwork_mode || "auto";
     customTitleEl.disabled = titleModeEl.value !== "custom";
@@ -137,7 +144,7 @@
 
     if (data.event === "didReceiveSettings") {
       currentSettings = {
-        ...currentSettings,
+        ...defaultSettings,
         ...((data.payload && data.payload.settings) || {}),
       };
       renderForm();
@@ -171,6 +178,7 @@
         }
         renderGames();
         renderForm();
+        return;
       }
     }
   }
@@ -202,7 +210,7 @@
     uuid = inUuid;
     actionInfo = safeJsonParse(inActionInfo) || {};
     currentSettings = {
-      ...currentSettings,
+      ...defaultSettings,
       ...((actionInfo.payload && actionInfo.payload.settings) || {}),
     };
 
@@ -229,19 +237,16 @@
   }
 
   titleModeEl.addEventListener("change", () => {
-    currentSettings.title_mode = titleModeEl.value;
-    setSettings(currentSettings);
+    persistSettings({ title_mode: titleModeEl.value });
     renderForm();
   });
 
   customTitleEl.addEventListener("input", () => {
-    currentSettings.custom_title = customTitleEl.value;
-    setSettings(currentSettings);
+    persistSettings({ custom_title: customTitleEl.value });
   });
 
   artworkModeEl.addEventListener("change", () => {
-    currentSettings.artwork_mode = artworkModeEl.value;
-    setSettings(currentSettings);
+    persistSettings({ artwork_mode: artworkModeEl.value });
   });
 
   searchEl.addEventListener("input", renderGames);
