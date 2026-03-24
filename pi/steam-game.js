@@ -17,14 +17,10 @@
     sgdb_api_key: "",
   };
   let games = [];
-  let previewByAppId = {};
 
   const statusEl = document.getElementById("status");
+  const selectionEl = document.getElementById("selection");
   const gamesEl = document.getElementById("games");
-  const previewPanelEl = document.getElementById("previewPanel");
-  const previewImageEl = document.getElementById("previewImage");
-  const previewNameEl = document.getElementById("previewName");
-  const previewMetaEl = document.getElementById("previewMeta");
   const searchEl = document.getElementById("search");
   const refreshEl = document.getElementById("refresh");
   const titleModeEl = document.getElementById("titleMode");
@@ -50,13 +46,6 @@
     send("sendToPlugin", payload);
   }
 
-  function requestPreview(appId) {
-    if (!appId) {
-      return;
-    }
-    sendToPlugin({ action: "resolve_preview", app_id: appId });
-  }
-
   function setSettings(partial) {
     currentSettings = { ...currentSettings, ...partial };
     send("setSettings", currentSettings);
@@ -70,13 +59,21 @@
     send("setGlobalSettings", currentGlobalSettings);
   }
 
-  function clearPreviewVisuals(keepMetadata) {
-    previewPanelEl.classList.remove("visible");
-    previewImageEl.removeAttribute("src");
-    if (!keepMetadata) {
-      previewNameEl.textContent = "";
-      previewMetaEl.textContent = "";
+  function setSelectionSummary() {
+    const fallbackGame = games.find((game) => game.app_id === currentSettings.app_id);
+    const name = currentSettings.name || (fallbackGame ? fallbackGame.name : "");
+
+    if (!currentSettings.app_id || !name) {
+      selectionEl.textContent = "No game selected";
+      selectionEl.classList.add("empty");
+      return;
     }
+
+    const installDir = currentSettings.install_dir || (fallbackGame ? fallbackGame.install_dir : "");
+    selectionEl.textContent = installDir
+      ? `${name} · AppID ${currentSettings.app_id} · ${installDir}`
+      : `${name} · AppID ${currentSettings.app_id}`;
+    selectionEl.classList.remove("empty");
   }
 
   function renderGames() {
@@ -89,7 +86,7 @@
     gamesEl.innerHTML = "";
     if (!filtered.length) {
       const empty = document.createElement("p");
-      empty.className = "muted";
+      empty.className = "hint";
       empty.textContent = query ? "No games matched your search." : "No installed Steam games found.";
       gamesEl.appendChild(empty);
       return;
@@ -98,20 +95,14 @@
     filtered.forEach((game) => {
       const item = document.createElement("button");
       item.type = "button";
-      item.className = `game${currentSettings.app_id === game.app_id ? " active" : ""}`;
-      const cardPreview = previewByAppId[game.app_id] || game.preview_url || "";
+      item.className = `button game${currentSettings.app_id === game.app_id ? " active" : ""}`;
       item.innerHTML = `
-        <img class="game-thumb" src="${cardPreview}" alt="" loading="lazy" />
-        <div>
-          <div class="game-title">${escapeHtml(game.name)}</div>
-          <div class="game-meta">AppID ${escapeHtml(game.app_id)}</div>
-          <div class="pill">${escapeHtml(game.install_dir)}</div>
+        <div class="game-top">
+          <span class="game-title">${escapeHtml(game.name)}</span>
+          <span class="game-id">${escapeHtml(game.app_id)}</span>
         </div>
+        <div class="game-meta">${escapeHtml(game.install_dir || "")}</div>
       `;
-      const thumb = item.querySelector("img");
-      thumb.addEventListener("error", () => {
-        thumb.removeAttribute("src");
-      }, { once: true });
       item.addEventListener("click", () => {
         currentSettings = {
           ...currentSettings,
@@ -121,7 +112,6 @@
           install_dir: game.install_dir,
         };
         setSettings(currentSettings);
-        requestPreview(game.app_id);
         renderForm();
         renderGames();
       });
@@ -139,25 +129,7 @@
     steamUserIdOverrideEl.value = currentGlobalSettings.steam_user_id_override || "";
     sgdbApiKeyEl.value = currentGlobalSettings.sgdb_api_key || "";
 
-    if (currentSettings.name) {
-      statusEl.textContent = `Selected: ${currentSettings.name} (${currentSettings.app_id})`;
-      statusEl.className = "";
-    }
-
-    const fallbackGame = games.find((game) => game.app_id === currentSettings.app_id);
-    const previewSrc =
-      previewByAppId[currentSettings.app_id] ||
-      (fallbackGame ? fallbackGame.preview_url : "");
-    previewNameEl.textContent = currentSettings.name || (fallbackGame ? fallbackGame.name : "");
-    previewMetaEl.textContent = currentSettings.app_id
-      ? `AppID ${currentSettings.app_id}`
-      : "";
-    if (previewSrc) {
-      previewPanelEl.classList.add("visible");
-      previewImageEl.src = previewSrc;
-    } else {
-      clearPreviewVisuals(!currentSettings.app_id ? false : true);
-    }
+    setSelectionSummary();
   }
 
   function handleMessage(event) {
@@ -192,25 +164,13 @@
         games = payload.games || [];
         if (payload.error) {
           statusEl.textContent = payload.error;
-          statusEl.className = "error";
+          statusEl.className = "status error";
         } else {
-          statusEl.textContent = `${games.length} installed Steam games available`;
-          statusEl.className = "";
+          statusEl.textContent = `${games.length} games`;
+          statusEl.className = "status";
         }
         renderGames();
         renderForm();
-        if (currentSettings.app_id) {
-          requestPreview(currentSettings.app_id);
-        }
-      } else if (payload.action === "preview_result") {
-        if (payload.app_id && payload.image) {
-          previewByAppId[payload.app_id] = payload.image;
-          renderGames();
-          if (payload.app_id === currentSettings.app_id) {
-            previewPanelEl.classList.add("visible");
-            previewImageEl.src = payload.image;
-          }
-        }
       }
     }
   }
@@ -253,9 +213,6 @@
       getGlobalSettings();
       sendToPlugin({ action: "list_games" });
       renderForm();
-      if (currentSettings.app_id) {
-        requestPreview(currentSettings.app_id);
-      }
     });
     websocket.addEventListener("message", handleMessage);
   }
@@ -271,33 +228,27 @@
     }
   }
 
-  previewImageEl.addEventListener("error", () => {
-    clearPreviewVisuals(true);
-  });
-
   titleModeEl.addEventListener("change", () => {
     currentSettings.title_mode = titleModeEl.value;
     setSettings(currentSettings);
-    requestPreview(currentSettings.app_id);
     renderForm();
   });
 
   customTitleEl.addEventListener("input", () => {
     currentSettings.custom_title = customTitleEl.value;
     setSettings(currentSettings);
-    requestPreview(currentSettings.app_id);
   });
 
   artworkModeEl.addEventListener("change", () => {
     currentSettings.artwork_mode = artworkModeEl.value;
     setSettings(currentSettings);
-    requestPreview(currentSettings.app_id);
   });
 
   searchEl.addEventListener("input", renderGames);
+
   refreshEl.addEventListener("click", () => {
     statusEl.textContent = "Refreshing Steam library...";
-    statusEl.className = "";
+    statusEl.className = "status";
     sendToPlugin({ action: "refresh_library" });
   });
 
@@ -308,11 +259,9 @@
       sgdb_api_key: sgdbApiKeyEl.value.trim(),
     };
     setGlobalSettings();
-    previewByAppId = {};
-    clearPreviewVisuals(false);
     sendToPlugin({ action: "refresh_library" });
     statusEl.textContent = "Plugin settings saved.";
-    statusEl.className = "";
+    statusEl.className = "status";
   });
 
   window.connectOpenActionSocket = boot;

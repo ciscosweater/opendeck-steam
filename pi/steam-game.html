@@ -7,99 +7,169 @@
     <style>
       :root {
         color-scheme: dark;
-        --bg: #0b1117;
-        --panel: #101923;
-        --panel-2: #162330;
-        --border: #24374a;
-        --text: #d9e7f5;
-        --muted: #93a7bb;
-        --accent: #6fc2ff;
-        --accent-2: #69e39a;
+        --bg: #0e141b;
+        --panel: #151d26;
+        --field: #1a2430;
+        --border: #2a3948;
+        --text: #d7e0e8;
+        --muted: #8f9daa;
+        --accent: #63b3ff;
+        --accent-soft: rgba(99, 179, 255, 0.14);
         --danger: #ff7b7b;
       }
 
       * { box-sizing: border-box; }
+
       body {
         margin: 0;
-        padding: 14px;
-        background: radial-gradient(circle at top, #16314a 0%, var(--bg) 42%);
+        padding: 10px;
+        background: var(--bg);
         color: var(--text);
-        font: 12px/1.4 "DejaVu Sans", "Noto Sans", sans-serif;
+        font: 12px/1.35 "DejaVu Sans", "Noto Sans", sans-serif;
       }
 
-      .panel {
-        background: color-mix(in srgb, var(--panel) 88%, black);
+      .stack {
+        display: grid;
+        gap: 8px;
+      }
+
+      .section {
+        display: grid;
+        gap: 6px;
+        padding: 8px;
+        background: var(--panel);
         border: 1px solid var(--border);
-        border-radius: 14px;
-        padding: 12px;
-        margin-bottom: 12px;
-        backdrop-filter: blur(8px);
+        border-radius: 8px;
       }
 
-      h1, h2 {
-        margin: 0 0 8px;
-        font-size: 13px;
-        letter-spacing: 0.04em;
-        text-transform: uppercase;
+      .header {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 8px;
       }
 
-      p {
-        margin: 0 0 8px;
+      .title {
+        margin: 0;
+        font-size: 12px;
+        font-weight: 700;
+      }
+
+      .status {
+        margin: 0;
+        color: var(--muted);
+        font-size: 11px;
+      }
+
+      .status.error {
+        color: var(--danger);
+      }
+
+      .selection {
+        min-height: 30px;
+        display: flex;
+        align-items: center;
+        padding: 6px 8px;
+        border: 1px solid var(--border);
+        border-radius: 6px;
+        background: rgba(255, 255, 255, 0.02);
+        font-size: 11px;
+      }
+
+      .selection.empty {
         color: var(--muted);
       }
 
-      input, select, button {
+      .controls {
+        display: grid;
+        gap: 6px;
+      }
+
+      .controls.inline {
+        grid-template-columns: minmax(0, 1fr) auto;
+      }
+
+      .field,
+      .button {
         width: 100%;
-        border-radius: 10px;
+        min-width: 0;
         border: 1px solid var(--border);
-        background: var(--panel-2);
+        border-radius: 6px;
         color: var(--text);
-        padding: 9px 10px;
+        padding: 7px 8px;
         font: inherit;
       }
 
-      input::placeholder { color: #75879a; }
-      button {
-        cursor: pointer;
-        background: linear-gradient(180deg, #1d3448, #132230);
+      .field {
+        background: var(--field);
       }
 
-      button:hover { border-color: var(--accent); }
-      .row { display: grid; gap: 8px; }
-      .row.two { grid-template-columns: 1fr 1fr; }
-      .muted { color: var(--muted); }
-      .error { color: var(--danger); }
-      .grid {
+      .field::placeholder {
+        color: var(--muted);
+      }
+
+      .button {
+        cursor: pointer;
+        background: #1d2833;
+      }
+
+      select.field {
+        appearance: none;
+        -webkit-appearance: none;
+        -moz-appearance: none;
+        background-color: var(--field);
+        background-image:
+          linear-gradient(45deg, transparent 50%, var(--muted) 50%),
+          linear-gradient(135deg, var(--muted) 50%, transparent 50%);
+        background-position:
+          calc(100% - 14px) calc(50% - 1px),
+          calc(100% - 9px) calc(50% - 1px);
+        background-size: 5px 5px, 5px 5px;
+        background-repeat: no-repeat;
+        color: var(--text);
+        border-color: var(--border);
+        border-radius: 6px;
+        padding: 7px 28px 7px 8px;
+        font: inherit;
+      }
+
+      .button:hover,
+      .button:focus-visible,
+      .field:focus-visible {
+        outline: none;
+        border-color: var(--accent);
+      }
+
+      .label {
+        margin: 0;
+        color: var(--muted);
+        font-size: 11px;
+      }
+
+      .games {
         display: grid;
-        gap: 8px;
-        max-height: 300px;
+        gap: 4px;
+        max-height: 190px;
         overflow: auto;
-        padding-right: 2px;
       }
 
       .game {
         display: grid;
-        grid-template-columns: 56px 1fr;
-        gap: 10px;
-        align-items: center;
-        border: 1px solid var(--border);
-        background: rgba(18, 30, 43, 0.82);
-        border-radius: 12px;
-        padding: 8px;
-        cursor: pointer;
+        gap: 2px;
+        padding: 7px 8px;
+        text-align: left;
       }
 
       .game.active {
-        border-color: var(--accent-2);
-        box-shadow: 0 0 0 1px rgba(105, 227, 154, 0.35);
+        border-color: var(--accent);
+        background: var(--accent-soft);
       }
 
-      .game img {
-        width: 56px;
-        height: 56px;
-        object-fit: cover;
-        border-radius: 10px;
-        background: #111b25;
+      .game-top {
+        display: flex;
+        align-items: baseline;
+        justify-content: space-between;
+        gap: 8px;
       }
 
       .game-title {
@@ -107,124 +177,118 @@
         color: var(--text);
       }
 
-      .game-meta {
-        font-size: 11px;
+      .game-id,
+      .game-meta,
+      .hint {
         color: var(--muted);
-      }
-
-      .pill {
-        display: inline-block;
-        padding: 3px 7px;
-        border-radius: 999px;
-        background: rgba(111, 194, 255, 0.14);
-        color: var(--accent);
         font-size: 11px;
-        margin-top: 4px;
       }
 
-      .preview-panel {
-        display: none;
-        margin-bottom: 10px;
-      }
-
-      .preview-panel.visible {
+      .button-grid {
         display: grid;
+        gap: 6px;
       }
 
-      .selected-game {
-        display: grid;
-        grid-template-columns: 56px 1fr;
-        gap: 10px;
-        align-items: center;
+      details.section {
+        padding: 0;
+        overflow: hidden;
+      }
+
+      details > summary {
+        list-style: none;
+        cursor: pointer;
         padding: 8px;
-        border-radius: 12px;
-        border: 1px solid var(--border);
-        background:
-          linear-gradient(180deg, rgba(26, 44, 60, 0.92), rgba(10, 18, 28, 0.98));
-      }
-
-      .preview-image {
-        width: 56px;
-        height: 56px;
-        object-fit: cover;
-        border-radius: 10px;
-        border: 1px solid rgba(255, 255, 255, 0.12);
-        background:
-          linear-gradient(180deg, rgba(35, 57, 78, 0.95), rgba(14, 23, 33, 1));
-      }
-
-      .selected-name {
         font-weight: 700;
-        color: var(--text);
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 8px;
       }
 
-      .selected-meta {
-        font-size: 11px;
+      details > summary::-webkit-details-marker {
+        display: none;
+      }
+
+      details > summary::after {
+        content: "▾";
         color: var(--muted);
+        font-size: 11px;
+        transition: transform 120ms ease;
       }
 
-      .game-thumb {
-        display: block;
-        width: 56px;
-        height: 56px;
-        border-radius: 10px;
-        border: 1px solid rgba(255, 255, 255, 0.12);
-        background:
-          linear-gradient(180deg, rgba(35, 57, 78, 0.95), rgba(14, 23, 33, 1));
+      details:not([open]) > summary::after {
+        transform: rotate(-90deg);
+      }
+
+      .details-body {
+        display: grid;
+        gap: 6px;
+        padding: 0 8px 8px;
+        border-top: 1px solid var(--border);
+      }
+
+      @media (max-width: 420px) {
+        .controls.inline {
+          grid-template-columns: 1fr;
+        }
       }
     </style>
   </head>
   <body>
-    <div class="panel">
-      <h1>Steam Game</h1>
-      <p id="status">Loading installed games...</p>
-      <div class="row two">
-        <input id="search" type="search" placeholder="Search by name or AppID" />
-        <button id="refresh" type="button">Refresh Library</button>
-      </div>
-    </div>
+    <div class="stack">
+      <section class="section">
+        <div class="header">
+          <h1 class="title">Steam Game</h1>
+          <p id="status" class="status">Loading installed games...</p>
+        </div>
+        <div id="selection" class="selection empty">No game selected</div>
+        <div class="controls inline">
+          <input id="search" class="field" type="search" placeholder="Search by name or AppID" />
+          <button id="refresh" class="button" type="button">Refresh</button>
+        </div>
+        <div id="games" class="games"></div>
+      </section>
 
-    <div class="panel">
-      <h2>Installed Games</h2>
-      <div id="previewPanel" class="preview-panel">
-        <div class="selected-game">
-          <img id="previewImage" class="preview-image" alt="" />
-          <div>
-            <div id="previewName" class="selected-name"></div>
-            <div id="previewMeta" class="selected-meta"></div>
+      <section class="section">
+        <h2 class="title">Button</h2>
+        <div class="button-grid">
+          <div class="controls">
+            <label class="label" for="titleMode">Title</label>
+            <select id="titleMode" class="field">
+              <option value="game_name">Game name</option>
+              <option value="custom">Custom</option>
+              <option value="hidden">Hidden</option>
+            </select>
+          </div>
+          <div class="controls">
+            <label class="label" for="customTitle">Custom title</label>
+            <input id="customTitle" class="field" type="text" placeholder="Custom title" />
+          </div>
+          <div class="controls">
+            <label class="label" for="artworkMode">Artwork</label>
+            <select id="artworkMode" class="field">
+              <option value="auto">Auto</option>
+              <option value="steam_only">Steam only</option>
+              <option value="sgdb_preferred">Prefer SGDB</option>
+              <option value="sgdb_only">SGDB only</option>
+            </select>
           </div>
         </div>
-      </div>
-      <div id="games" class="grid"></div>
-    </div>
+      </section>
 
-    <div class="panel">
-      <h2>Button</h2>
-      <div class="row">
-        <select id="titleMode">
-          <option value="game_name">Show game name</option>
-          <option value="custom">Custom title</option>
-          <option value="hidden">Hide title</option>
-        </select>
-        <input id="customTitle" type="text" placeholder="Custom title" />
-        <select id="artworkMode">
-          <option value="auto">Artwork: Auto</option>
-          <option value="steam_only">Artwork: Steam only</option>
-          <option value="sgdb_preferred">Artwork: Prefer SGDB</option>
-          <option value="sgdb_only">Artwork: SGDB only</option>
-        </select>
-      </div>
-    </div>
-
-    <div class="panel">
-      <h2>Plugin Settings</h2>
-      <div class="row">
-        <input id="steamRootOverride" type="text" placeholder="Steam root override (optional)" />
-        <input id="steamUserIdOverride" type="text" placeholder="Steam account id override (optional)" />
-        <input id="sgdbApiKey" type="password" placeholder="SteamGridDB API key (optional)" />
-        <button id="saveGlobals" type="button">Save Plugin Settings</button>
-      </div>
-      <p class="muted">Use SGDB only if you want richer art. The catalog itself always comes from the local Steam client.</p>
+      <details class="section">
+        <summary>
+          <span>Plugin settings</span>
+          <span class="hint">Show advanced options</span>
+        </summary>
+        <div class="details-body">
+          <input id="steamRootOverride" class="field" type="text" placeholder="Steam root override (optional)" />
+          <input id="steamUserIdOverride" class="field" type="text" placeholder="Steam account id override (optional)" />
+          <input id="sgdbApiKey" class="field" type="password" placeholder="SteamGridDB API key (optional)" />
+          <button id="saveGlobals" class="button" type="button">Save plugin settings</button>
+          <p class="hint">The game catalog always comes from the local Steam client. SGDB is only for richer artwork.</p>
+        </div>
+      </details>
     </div>
 
     <script src="steam-game.js"></script>
