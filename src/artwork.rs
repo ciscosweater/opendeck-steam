@@ -4,6 +4,8 @@ use base64::{Engine as _, engine::general_purpose};
 use serde_json::Value;
 use std::fs;
 use std::path::{Path, PathBuf};
+use std::sync::OnceLock;
+use std::time::Duration;
 
 const BUTTON_ART_SIZE: u32 = 144;
 const GENERATED_CACHE_VERSION: &str = "v2";
@@ -87,6 +89,17 @@ pub async fn resolve_artwork(
     }))
 }
 
+fn http_client() -> &'static reqwest::Client {
+    static CLIENT: OnceLock<reqwest::Client> = OnceLock::new();
+    CLIENT.get_or_init(|| {
+        reqwest::Client::builder()
+            .connect_timeout(Duration::from_secs(1))
+            .timeout(Duration::from_secs(3))
+            .build()
+            .expect("failed to build shared artwork HTTP client")
+    })
+}
+
 fn ensure_generated_dir() -> Result<PathBuf> {
     let exe_path = std::env::current_exe().context("current_exe failed")?;
     let dir = exe_path
@@ -165,6 +178,7 @@ async fn fetch_and_cache_steam_art(
     game: &SteamGame,
     generated_dir: &Path,
 ) -> Result<Option<ResolvedArtwork>> {
+    let client = http_client();
     let candidates = [
         (
             "library",
@@ -199,7 +213,7 @@ async fn fetch_and_cache_steam_art(
             return Ok(Some(resolved_cropped_art(image_data)));
         }
 
-        if download_to_file(&url, &target).await? {
+        if download_to_file(client, &url, &target).await? {
             log::info!(
                 "Downloaded Steam CDN artwork for app {} from {}",
                 game.app_id,
@@ -233,7 +247,7 @@ async fn fetch_and_cache_sgdb_art(
         return Ok(Some(grid_art));
     }
 
-    let client = reqwest::Client::new();
+    let client = http_client();
     let game_lookup = client
         .get(format!(
             "https://www.steamgriddb.com/api/v2/games/steam/{}",
@@ -257,16 +271,16 @@ async fn fetch_and_cache_sgdb_art(
     };
 
     if let Some(icon_art) =
-        fetch_and_cache_sgdb_square_art(game, generated_dir, &client, api_key, sgdb_id).await?
+        fetch_and_cache_sgdb_square_art(game, generated_dir, client, api_key, sgdb_id).await?
     {
         return Ok(Some(icon_art));
     }
 
-    fetch_and_cache_sgdb_grid_art(game, generated_dir, &client, api_key, sgdb_id).await
+    fetch_and_cache_sgdb_grid_art(game, generated_dir, client, api_key, sgdb_id).await
 }
 
-async fn download_to_file(url: &str, target: &Path) -> Result<bool> {
-    let response = match reqwest::get(url).await {
+async fn download_to_file(client: &reqwest::Client, url: &str, target: &Path) -> Result<bool> {
+    let response = match client.get(url).send().await {
         Ok(response) => response,
         Err(error) => {
             log::warn!("Failed to download artwork {}: {}", url, error);
@@ -381,7 +395,7 @@ async fn fetch_and_cache_sgdb_square_art(
         return Ok(None);
     };
 
-    if download_to_file(image_url, &target).await? {
+    if download_to_file(client, image_url, &target).await? {
         log::info!(
             "Downloaded SteamGridDB icon artwork for app {} from {}",
             game.app_id,
@@ -419,7 +433,7 @@ async fn fetch_and_cache_sgdb_grid_art(
         return Ok(None);
     };
 
-    if download_to_file(image_url, &target).await? {
+    if download_to_file(client, image_url, &target).await? {
         log::info!(
             "Downloaded SteamGridDB grid artwork for app {} from {}",
             game.app_id,
@@ -549,7 +563,8 @@ pub fn running_overlay_data_url(preview_image: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::{
-        GENERATED_CACHE_VERSION, cache_local_grid_asset, file_to_data_url, square_button_data_url,
+        GENERATED_CACHE_VERSION, cache_local_grid_asset, download_to_file, file_to_data_url,
+        http_client, square_button_data_url,
     };
     use crate::steam::{SteamGame, SteamPaths};
     use base64::Engine as _;
@@ -732,5 +747,23 @@ mod tests {
 
         let _ = fs::remove_dir_all(grid_dir);
         let _ = fs::remove_dir_all(generated_dir);
+    }
+
+    #[test]
+    fn shared_http_client_is_reused() {
+        let first = http_client() as *const _;
+        let second = http_client() as *const _;
+        assert_eq!(first, second);
+    }
+
+    #[tokio::test]
+    async fn download_to_file_returns_false_on_request_error() {
+        let target = temp_file_path("png");
+        let downloaded = download_to_file(http_client(), "http://127.0.0.1:9/unreachable", &target)
+            .await
+            .expect("download result");
+
+        assert!(!downloaded);
+        assert!(!target.exists());
     }
 }

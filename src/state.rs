@@ -2,22 +2,32 @@ use anyhow::Result;
 use std::collections::{HashMap, HashSet};
 use std::fs::File;
 use std::io::{BufRead, BufReader, Seek, SeekFrom};
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 #[derive(Debug, Default)]
 pub struct RunningGameTracker {
+    current_log_path: Option<PathBuf>,
     offset: u64,
     running: HashSet<String>,
     tracked_pids: HashMap<String, HashSet<u32>>,
 }
 
 impl RunningGameTracker {
-    pub fn refresh(&mut self, log_path: &Path) -> Result<()> {
+    pub fn refresh(&mut self, log_path: &Path) -> Result<bool> {
+        let previous_running = self.running.clone();
+
+        if self.current_log_path.as_deref() != Some(log_path) {
+            self.current_log_path = Some(log_path.to_path_buf());
+            self.offset = 0;
+            self.running.clear();
+            self.tracked_pids.clear();
+        }
+
         if !log_path.exists() {
             self.offset = 0;
             self.running.clear();
             self.tracked_pids.clear();
-            return Ok(());
+            return Ok(self.running != previous_running);
         }
 
         let mut file = File::open(log_path)?;
@@ -43,7 +53,7 @@ impl RunningGameTracker {
 
         self.reconcile_live_processes();
         self.offset = reader.stream_position()?;
-        Ok(())
+        Ok(self.running != previous_running)
     }
 
     pub fn is_running(&self, app_id: &str) -> bool {
@@ -120,6 +130,16 @@ fn process_exists(pid: u32) -> bool {
 #[cfg(test)]
 mod tests {
     use super::RunningGameTracker;
+    use std::fs;
+    use std::time::{SystemTime, UNIX_EPOCH};
+
+    fn temp_log_path(name: &str) -> std::path::PathBuf {
+        let suffix = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .expect("clock before unix epoch")
+            .as_nanos();
+        std::env::temp_dir().join(format!("oasteam_state_{name}_{suffix}.log"))
+    }
 
     #[test]
     fn tracks_running_games_from_log_lines() {
@@ -143,5 +163,32 @@ mod tests {
         );
         tracker.reconcile_live_processes();
         assert!(!tracker.is_running("3948120"));
+    }
+
+    #[test]
+    fn resets_tracker_when_log_path_changes() {
+        let mut tracker = RunningGameTracker::default();
+        let first_log = temp_log_path("first");
+        let second_log = temp_log_path("second");
+
+        fs::write(
+            &first_log,
+            format!(
+                "[2026-03-24 13:00:14] AppID 3948120 adding PID {} as a tracked process\n",
+                std::process::id()
+            ),
+        )
+        .expect("write first log");
+        fs::write(&second_log, "").expect("write second log");
+
+        tracker.refresh(&first_log).expect("refresh first log");
+        assert!(tracker.is_running("3948120"));
+
+        let changed = tracker.refresh(&second_log).expect("refresh second log");
+        assert!(changed);
+        assert!(!tracker.is_running("3948120"));
+
+        let _ = fs::remove_file(first_log);
+        let _ = fs::remove_file(second_log);
     }
 }

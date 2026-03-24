@@ -18,6 +18,7 @@
     sgdb_api_key: "",
   };
   let games = [];
+  let customTitleDebounceId = null;
 
   const statusEl = document.getElementById("status");
   const selectionEl = document.getElementById("selection");
@@ -58,6 +59,24 @@
 
   function setGlobalSettings() {
     send("setGlobalSettings", currentGlobalSettings);
+  }
+
+  function persistCustomTitleNow() {
+    if (customTitleDebounceId !== null) {
+      window.clearTimeout(customTitleDebounceId);
+      customTitleDebounceId = null;
+    }
+    persistSettings({ custom_title: customTitleEl.value });
+  }
+
+  function queueCustomTitlePersist() {
+    if (customTitleDebounceId !== null) {
+      window.clearTimeout(customTitleDebounceId);
+    }
+    customTitleDebounceId = window.setTimeout(() => {
+      customTitleDebounceId = null;
+      persistSettings({ custom_title: customTitleEl.value });
+    }, 250);
   }
 
   function setSelectionSummary() {
@@ -242,8 +261,12 @@
   });
 
   customTitleEl.addEventListener("input", () => {
-    persistSettings({ custom_title: customTitleEl.value });
+    queueCustomTitlePersist();
   });
+
+  customTitleEl.addEventListener("blur", persistCustomTitleNow);
+
+  customTitleEl.addEventListener("change", persistCustomTitleNow);
 
   artworkModeEl.addEventListener("change", () => {
     persistSettings({ artwork_mode: artworkModeEl.value });
